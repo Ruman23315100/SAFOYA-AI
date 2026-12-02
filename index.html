@@ -2,226 +2,166 @@
 <html lang="bn">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SAFOYA AI V4</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SAFOYA AI V5</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:18px;background:#0b1120;color:#f8fafc;font:16px Arial,sans-serif}
+body{background:#0b1120;color:white;font:16px Arial;margin:0;padding:16px}
+main{max-width:650px;margin:auto}
 h1{color:#38bdf8}
-.card{background:#1e293b;padding:18px;border-radius:16px;margin:15px 0}
-button,select{font-size:16px;padding:13px;border:0;border-radius:10px;margin:5px}
-button{background:#38bdf8;color:#07111f}
-.stop{background:#fb7185}
-select{background:#334155;color:white}
-#status{color:#fbbf24;font-weight:bold}
-.output{background:#334155;padding:12px;border-radius:9px;white-space:pre-wrap;overflow-wrap:anywhere}
+.card{background:#1e293b;padding:18px;border-radius:15px;margin:14px 0}
+button,select,textarea{font:inherit;padding:12px;border-radius:9px}
+button{background:#38bdf8;border:0;margin:5px;color:#07111f;font-weight:bold}
+select,textarea{width:100%;background:#334155;color:white;border:0}
+textarea{height:90px}
+.output{background:#0f172a;padding:12px;border-radius:9px;white-space:pre-wrap;overflow-wrap:anywhere}
 small{color:#cbd5e1}
 </style>
 </head>
 <body>
-<h1>SAFOYA AI V4</h1>
-<p>Continuous Voice Conversation</p>
+<main>
+<h1>SAFOYA AI V5</h1>
+<p>Gemini Voice Assistant</p>
 <div class="card">
 <h2>Language</h2>
 <select id="language">
 <option value="bn-BD">বাংলা</option>
 <option value="en-US">English</option>
 </select>
+<h2>Voice Conversation</h2>
+<button id="start">🎙 Start Listening</button>
+<button id="stop">■ Stop</button>
+<p id="status">Ready</p>
 </div>
 <div class="card">
-<h2>Conversation Control</h2>
-<button id="start">🎤 Start Conversation</button>
-<button id="stop" class="stop">■ Stop Conversation</button>
-<p id="status" role="status">Ready</p>
-<p><small>Keep this page open. Android may stop the microphone when the browser is in the background.</small></p>
+<h2>Manual Chat</h2>
+<textarea id="message" placeholder="প্রশ্ন লিখুন"></textarea>
+<button id="send">Send to SAFOYA</button>
 </div>
 <div class="card">
 <h2>You Said</h2>
-<p class="output" id="heard">Waiting...</p>
+<div class="output" id="heard">Waiting...</div>
 <h2>SAFOYA Says</h2>
-<p class="output" id="answer">Waiting...</p>
+<div class="output" id="answer">আমি সাফোয়া। কথা বলতে প্রস্তুত।</div>
 </div>
 <div class="card">
 <h2>Trading Assistant</h2>
-<p>Mode: Manual / Demo only</p>
+<p>Mode: Analysis only</p>
 <p>Signal: NO TRADE</p>
-<p>Live market data and auto trading are not connected.</p>
+<small>Live trading is not connected.</small>
 </div>
 <div class="card">
 <h2>Diagnostics</h2>
-<p class="output" id="diagnostics"></p>
+<div class="output" id="diagnostics">Ready</div>
 </div>
+</main>
 <script>
-const el=id=>document.getElementById(id);
-const SpeechAPI=window.SpeechRecognition||window.webkitSpeechRecognition;
-let active=false;
-let recognition=null;
-let generation=0;
-let retryTimer=null;
-let speechTimer=null;
-let lastError="None";
-function status(s){el("status").textContent=s;}
-function diagnostics(){
-el("diagnostics").textContent=
-"Speech recognition: "+(SpeechAPI?"Supported":"Unavailable")+
-"\nVoice output: "+(window.speechSynthesis?"Supported":"Unavailable")+
-"\nHTTPS: "+(window.isSecureContext?"Yes":"No")+
-"\nLast error: "+lastError;
-}
-function clearTimers(){
-if(retryTimer){clearTimeout(retryTimer);retryTimer=null;}
-if(speechTimer){clearTimeout(speechTimer);speechTimer=null;}
-}
-function stop(){
-active=false;
-generation++;
-clearTimers();
-if(recognition){
-const r=recognition;
-recognition=null;
-r.onresult=null;r.onerror=null;r.onend=null;
-try{r.abort();}catch(e){}
-}
-if(window.speechSynthesis)speechSynthesis.cancel();
-status("Conversation stopped");
-}
-function answerFor(text,lang){
-const q=text.toLowerCase();
-if(lang==="bn-BD"){
-if(/তোমার নাম|তুমি কে/.test(q))return "আমার নাম সাফোয়া এআই।";
-if(/কেমন আছ/.test(q))return "আমি ভালো আছি। তুমি কেমন আছো?";
-if(/হ্যালো|হাই|সালাম/.test(q))return "হ্যালো! আমি তোমার কথা শুনছি।";
-if(/ধন্যবাদ/.test(q))return "তোমাকেও ধন্যবাদ!";
-if(/ট্রেড|মার্কেট|সিগন্যাল/.test(q))return "লাইভ মার্কেট ডেটা সংযুক্ত নেই। তাই এখন কোনো ট্রেডিং সিগন্যাল দিচ্ছি না।";
-return "তুমি বলেছ: "+text+"। আমি তোমার কথা শুনেছি।";
-}
-if(/your name|who are you/.test(q))return "My name is SAFOYA AI.";
-if(/how are you/.test(q))return "I am fine. How are you?";
-if(/hello|hi|hey/.test(q))return "Hello! I am listening.";
-if(/thank you|thanks/.test(q))return "You are welcome!";
-if(/trade|market|signal/.test(q))return "Live market data is not connected. No trading signal is available.";
-return "I heard you say: "+text;
-}
-function scheduleListen(delay=500){
-if(!active)return;
-const g=generation;
-clearTimers();
-retryTimer=setTimeout(()=>{
-retryTimer=null;
-if(active&&g===generation)listen();
-},delay);
-}
-function speakAndContinue(text,lang){
-if(!active)return;
-if(!window.speechSynthesis){
-status("Voice output unavailable");
-scheduleListen(800);
-return;
-}
-status("SAFOYA speaking...");
-const g=generation;
-const u=new SpeechSynthesisUtterance(text);
-u.lang=lang;
-u.rate=0.9;
-const voices=speechSynthesis.getVoices();
-const voice=voices.find(v=>v.lang.toLowerCase()===lang.toLowerCase())||
-voices.find(v=>v.lang.toLowerCase().startsWith(lang.slice(0,2)));
-if(voice)u.voice=voice;
-let finished=false;
-function finish(){
-if(finished||g!==generation)return;
-finished=true;
-if(speechTimer){clearTimeout(speechTimer);speechTimer=null;}
-if(active)scheduleListen(650);
-}
-u.onend=finish;
-u.onerror=e=>{lastError="Speech: "+e.error;diagnostics();finish();};
-speechSynthesis.speak(u);
-speechTimer=setTimeout(()=>{
-if(!finished){
-speechSynthesis.cancel();
-finish();
-}
-},Math.max(7000,text.length*180));
+const API="https://safoya-ai-brain.qutexgoro999.workers.dev/chat";
+const $=id=>document.getElementById(id);
+const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+let active=false,busy=false,speaking=false,rec=null,timer=null,version=0;
+let history=[];
+function status(t){$("status").textContent=t}
+function debug(t){$("diagnostics").textContent=t}
+function schedule(){
+ clearTimeout(timer);
+ if(active&&!busy&&!speaking)timer=setTimeout(listen,800);
 }
 function listen(){
-if(!active||!SpeechAPI)return;
-const g=generation;
-const lang=el("language").value;
-const r=new SpeechAPI();
-recognition=r;
-r.lang=lang;
-r.continuous=false;
-r.interimResults=false;
-r.maxAlternatives=1;
-let gotResult=false;
-let failed=false;
-status("Listening... Speak now");
-r.onresult=e=>{
-if(!active||g!==generation)return;
-const text=Array.from(e.results).map(x=>x[0]?.transcript||"").join(" ").trim();
-if(!text)return;
-gotResult=true;
-el("heard").textContent=text;
-const answer=answerFor(text,lang);
-el("answer").textContent=answer;
-try{r.stop();}catch(err){}
-speakAndContinue(answer,lang);
+ if(!active||busy||speaking||rec)return;
+ if(!Speech){status("Voice recognition unsupported");active=false;return}
+ const v=version,r=new Speech();
+ rec=r;r.lang=$("language").value;r.continuous=false;r.interimResults=false;
+ let got=false;
+ r.onstart=()=>status("🎙 Listening...");
+ r.onresult=e=>{
+  if(v!==version||got)return;
+  got=true;
+  const text=e.results[0][0].transcript.trim();
+  if(!text)return;
+  $("heard").textContent=text;
+  try{r.stop()}catch(e){}
+  ask(text,v);
+ };
+ r.onerror=e=>{
+  debug("Microphone: "+e.error);
+  if(["not-allowed","service-not-allowed","language-not-supported"].includes(e.error)){
+   active=false;status("Microphone unavailable");
+  }
+ };
+ r.onend=()=>{if(rec===r)rec=null;if(!got)schedule()};
+ try{r.start()}catch(e){rec=null;debug(e.message);schedule()}
+}
+function speak(text,v){
+ return new Promise(resolve=>{
+  if(!window.speechSynthesis){resolve();return}
+  speaking=true;
+  const u=new SpeechSynthesisUtterance(text);
+  u.lang=$("language").value;u.rate=.95;
+  let finished=false;
+  const timeout=setTimeout(finish,25000);
+  function finish(){
+   if(finished)return;
+   finished=true;clearTimeout(timeout);speaking=false;resolve();
+  }
+  u.onend=finish;u.onerror=finish;
+  if(v!==version){finish();return}
+  try{speechSynthesis.cancel();speechSynthesis.speak(u)}
+  catch(e){finish()}
+ });
+}
+async function ask(text,v){
+ if(busy)return;
+ busy=true;clearTimeout(timer);status("🧠 Thinking...");
+ try{
+  const response=await fetch(API,{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({message:text,history:history.slice(-8)})
+  });
+  const data=await response.json();
+  if(!response.ok||!data.answer)throw Error(data.error||"No AI answer");
+  if(v!==version)return;
+  const answer=data.answer;
+  $("answer").textContent=answer;
+  history.push({role:"user",text},{role:"model",text:answer});
+  history=history.slice(-12);
+  debug("AI response received");
+  status("🔊 Speaking...");
+  await speak(answer,v);
+ }catch(e){
+  if(v===version){
+   $("answer").textContent="AI সার্ভারের সঙ্গে যোগাযোগে সমস্যা হচ্ছে।";
+   debug(e.message);
+  }
+ }finally{
+  busy=false;
+  if(v===version){if(active)schedule();else status("Ready")}
+ }
+}
+$("start").onclick=()=>{
+ active=true;version++;clearTimeout(timer);
+ if(rec){try{rec.abort()}catch(e){}rec=null}
+ if(window.speechSynthesis)speechSynthesis.cancel();
+ busy=false;speaking=false;status("Starting...");schedule();
 };
-r.onerror=e=>{
-if(!active||g!==generation)return;
-failed=true;
-lastError=e.error;
-diagnostics();
-if(e.error==="not-allowed"||e.error==="service-not-allowed"){
-stop();
-status("Microphone permission denied. Allow microphone access.");
-return;
-}
-if(e.error==="audio-capture"){
-stop();
-status("Microphone unavailable. Check permissions.");
-return;
-}
-status("Recognition error: "+e.error);
+$("stop").onclick=()=>{
+ active=false;version++;clearTimeout(timer);
+ if(rec){try{rec.abort()}catch(e){}rec=null}
+ if(window.speechSynthesis)speechSynthesis.cancel();
+ busy=false;speaking=false;status("Stopped");
 };
-r.onend=()=>{
-if(recognition===r)recognition=null;
-if(!active||g!==generation||gotResult)return;
-status(failed?"Retrying microphone...":"No speech. Listening again...");
-scheduleListen(failed?1600:600);
+$("send").onclick=()=>{
+ const text=$("message").value.trim();
+ if(!text||busy)return;
+ $("heard").textContent=text;$("message").value="";
+ if(rec){try{rec.abort()}catch(e){}rec=null}
+ ask(text,version);
 };
-try{r.start();}
-catch(e){
-lastError=e.message;
-diagnostics();
-scheduleListen(1500);
-}
-}
-function start(){
-if(active)return;
-if(!SpeechAPI){status("Speech recognition unavailable. Try Chrome.");return;}
-if(!window.isSecureContext){status("Open the HTTPS GitHub Pages website.");return;}
-stop();
-active=true;
-generation++;
-lastError="None";
-diagnostics();
-status("Starting conversation...");
-listen();
-}
-el("start").onclick=start;
-el("stop").onclick=stop;
-el("language").onchange=()=>{
-if(active){stop();status("Language changed. Press Start Conversation again.");}
+$("language").onchange=()=>{
+ if(rec){try{rec.abort()}catch(e){}rec=null}
+ schedule();
 };
-document.addEventListener("visibilitychange",()=>{
-if(document.hidden&&active){
-stop();
-status("Page went to background. Press Start to resume.");
-}
-});
-diagnostics();
 </script>
 </body>
 </html>
