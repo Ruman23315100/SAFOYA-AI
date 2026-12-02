@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SAFOYA AI</title>
+<style>
+body{background:#0b1120;color:white;font-family:Arial;padding:20px}
+h1{color:#38bdf8}
+.card{background:#1e293b;padding:20px;margin:15px 0;border-radius:15px}
+button,select{padding:12px;border:0;border-radius:8px;margin:5px}
+button{background:#38bdf8}
+</style>
+</head>
+<body>
+<h1>SAFOYA AI</h1>
+<p>Your Smart Trading Assistant</p>
+<div class="card">
+<h3>Trading Mode</h3>
+<select id="mode"><option>Manual</option><option>Auto (Demo)</option></select>
+<p id="status">Manual Mode Active</p>
+</div>
+<div class="card">
+<h3>Market Analysis</h3>
+<p>Signal: NO TRADE</p>
+<p>Market data not connected</p>
+<button onclick="alert('Live market data is not connected yet.')">Analyze Market</button>
+</div>
+<div class="card">
+<h3>SAFOYA Voice Assistant</h3>
+<button onclick="speak()">Talk to SAFOYA</button>
+</div>
+<script>
+document.getElementById('mode').onchange=function(){document.getElementById('status').textContent=this.value+' Mode Selected'};
+function speak(){if(!('speechSynthesis' in window)){alert('Voice not supported');return;}speechSynthesis.speak(new SpeechSynthesisUtterance('Hello! I am SAFOYA AI. Your trading assistant.'))}
+</script>
+</body>
+</html>
