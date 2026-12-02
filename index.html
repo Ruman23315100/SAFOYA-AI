@@ -2,73 +2,134 @@
 <html lang="bn">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SAFOYA AI</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:22px;background:#0b1120;color:white;font-family:Arial,sans-serif}
-h1{color:#38bdf8}
-.card{background:#1e293b;padding:20px;border-radius:16px;margin:16px 0}
-button,select{padding:13px;border:0;border-radius:9px;margin:5px}
+body{margin:0;padding:20px;background:#0b1120;color:#fff;font-family:Arial,sans-serif}
+h1{color:#38bdf8;font-size:34px}
+.card{background:#1e293b;padding:22px;border-radius:18px;margin:18px 0}
+button,select{padding:13px;border:0;border-radius:10px;margin:5px;font-size:16px}
 button{background:#38bdf8;color:#07111f;cursor:pointer}
+button:disabled{opacity:.5}
 select{max-width:100%}
 #status{color:#fbbf24}
+.message{padding:12px;background:#334155;border-radius:10px;margin:10px 0;white-space:pre-wrap}
+small{color:#cbd5e1}
 </style>
 </head>
 <body>
 <h1>SAFOYA AI</h1>
-<p>Your Smart AI Assistant</p>
+<p>Your Bengali & English Voice Assistant</p>
 <div class="card">
-<h3>Voice Language</h3>
+<h2>Voice Language</h2>
 <select id="language">
-<option value="auto">Auto Detect</option>
+<option value="auto">Auto Detect (Experimental)</option>
 <option value="bn-BD">বাংলা</option>
 <option value="en-US">English</option>
 </select>
 <p id="languageStatus">Auto Detect Selected</p>
+<small>Auto mode uses Bengali recognition first. For reliable English input, select English.</small>
 </div>
 <div class="card">
-<h3>Voice Assistant</h3>
-<button onclick="talk('bn-BD')">বাংলা Voice Test</button>
-<button onclick="talk('en-US')">English Voice Test</button>
+<h2>Voice Assistant</h2>
+<button onclick="listen()">🎤 Start Listening</button>
+<button onclick="stopListening()">Stop</button>
+<button onclick="testVoice('bn-BD')">বাংলা Voice Test</button>
+<button onclick="testVoice('en-US')">English Voice Test</button>
 <p id="status">Voice Ready</p>
 </div>
 <div class="card">
-<h3>Trading Mode</h3>
-<select id="mode"><option>Manual</option><option>Auto (Demo)</option></select>
+<h2>Conversation</h2>
+<div id="conversation" aria-live="polite">Press Start Listening to begin.</div>
+</div>
+<div class="card">
+<h2>Trading Mode</h2>
+<select id="mode">
+<option value="Manual">Manual</option>
+<option value="Auto Demo">Auto Demo (No Trades)</option>
+</select>
 <p id="modeStatus">Manual Mode Active</p>
 </div>
 <div class="card">
-<h3>Market Analysis</h3>
+<h2>Market Analysis</h2>
 <p>Signal: NO TRADE</p>
-<p>Market data not connected</p>
-<button onclick="alert('Live data not connected')">Analyze Market</button>
+<p>Live market data not connected.</p>
+<button onclick="alert('Live market data is not connected. No trade will be placed.')">Analyze Market</button>
 </div>
 <script>
-const language=document.getElementById("language");
-const status=document.getElementById("status");
-language.onchange=()=>{
-document.getElementById("languageStatus").textContent=
-language.value==="auto"?"Auto Detect Selected":language.value+" Selected";
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const language = document.getElementById('language');
+const status = document.getElementById('status');
+const conversation = document.getElementById('conversation');
+let recognition = null;
+let lastLanguage = 'bn-BD';
+language.onchange = () => {
+ document.getElementById('languageStatus').textContent = language.value === 'auto' ? 'Auto Detect Selected' : language.value + ' Selected';
 };
-document.getElementById("mode").onchange=function(){
-document.getElementById("modeStatus").textContent=this.value+" Mode Selected";
+document.getElementById('mode').onchange = function(){
+ document.getElementById('modeStatus').textContent = this.value + ' Mode Selected';
 };
-function talk(lang){
-if(!("speechSynthesis" in window)){
-status.textContent="Voice not supported";return;
+function detectScript(text){
+ return /[\u0980-\u09FF]/.test(text) ? 'bn-BD' : 'en-US';
 }
-speechSynthesis.cancel();
-const message=lang==="bn-BD"
-?"হ্যালো! আমি সাফোয়া এআই। তোমার সাথে কথা বলতে পেরে ভালো লাগছে।"
-:"Hello! I am SAFOYA AI. Nice to talk to you.";
-const utterance=new SpeechSynthesisUtterance(message);
-utterance.lang=lang;
-utterance.rate=0.9;
-utterance.onstart=()=>status.textContent="Speaking...";
-utterance.onend=()=>status.textContent="Voice Ready";
-utterance.onerror=()=>status.textContent="Voice unavailable";
-speechSynthesis.speak(utterance);
+function speak(text,lang){
+ if(!('speechSynthesis' in window)){status.textContent='Speech output unavailable';return;}
+ speechSynthesis.cancel();
+ const utterance = new SpeechSynthesisUtterance(text);
+ utterance.lang = lang;
+ utterance.rate = 0.9;
+ utterance.onerror = () => status.textContent = 'Voice output unavailable';
+ speechSynthesis.speak(utterance);
+}
+function addMessage(who,text){
+ if(conversation.textContent.includes('Press Start Listening')) conversation.textContent='';
+ const div=document.createElement('div');
+ div.className='message';
+ div.textContent=who+': '+text;
+ conversation.appendChild(div);
+}
+function replyTo(text,lang){
+ const lower=text.toLowerCase();
+ if(lang==='bn-BD'){
+  if(/হ্যালো|হাই|সালাম|কেমন/.test(text)) return 'হ্যালো! আমি সাফোয়া এআই। আমি ভালো আছি। তুমি কেমন আছো?';
+  if(/নাম|কে তুমি/.test(text)) return 'আমার নাম সাফোয়া এআই।';
+  if(/ট্রেড|মার্কেট|সিগন্যাল/.test(text)) return 'লাইভ মার্কেট ডেটা এখনো সংযুক্ত নয়। তাই কোনো ট্রেড সিগন্যাল দিচ্ছি না।';
+  return 'তোমার কথা শুনেছি। আমি এখন কিছু নির্দিষ্ট প্রশ্নের উত্তর দিতে পারি।';
+ }
+ if(/hello|hi|how are you/.test(lower)) return 'Hello! I am SAFOYA AI. How are you?';
+ if(/name|who are you/.test(lower)) return 'My name is SAFOYA AI.';
+ if(/trade|market|signal/.test(lower)) return 'Live market data is not connected, so I cannot provide a trading signal.';
+ return 'I heard you. I currently support a limited set of conversational replies.';
+}
+function listen(){
+ if(!SpeechRecognition){status.textContent='Speech recognition is not supported in this browser. Try Chrome on Android.';return;}
+ stopListening();
+ recognition = new SpeechRecognition();
+ recognition.lang = language.value === 'auto' ? lastLanguage : language.value;
+ recognition.interimResults = false;
+ recognition.continuous = false;
+ recognition.onstart = () => status.textContent = 'Listening...';
+ recognition.onresult = (event) => {
+  const text = event.results[0][0].transcript;
+  const lang = language.value === 'auto' ? detectScript(text) : language.value;
+  lastLanguage = lang;
+  addMessage('You',text);
+  const answer=replyTo(text,lang);
+  addMessage('SAFOYA',answer);
+  status.textContent='Replying...';
+  speak(answer,lang);
+ };
+ recognition.onerror = (event) => status.textContent = 'Microphone error: '+event.error;
+ recognition.onend = () => {if(status.textContent==='Listening...') status.textContent='Voice Ready';};
+ try{recognition.start();}catch(e){status.textContent='Unable to start microphone';}
+}
+function stopListening(){
+ if(recognition){try{recognition.abort();}catch(e){} recognition=null;}
+ status.textContent='Voice Ready';
+}
+function testVoice(lang){
+ speak(lang==='bn-BD'?'হ্যালো! আমি সাফোয়া এআই। তোমার সাথে কথা বলতে পেরে ভালো লাগছে।':'Hello! I am SAFOYA AI. Nice to talk to you.',lang);
 }
 </script>
 </body>
