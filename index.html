@@ -2,200 +2,225 @@
 <html lang="bn">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SAFOYA AI - Voice Assistant</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAFOYA AI V4</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:18px;background:#0b1120;color:#f8fafc;font-family:Arial,sans-serif}
-h1{color:#38bdf8;margin-bottom:5px}
-.subtitle{color:#94a3b8}
-.card{background:#1e293b;padding:19px;border-radius:16px;margin:16px 0}
-button,select{padding:12px;border:0;border-radius:9px;margin:5px;font-size:15px}
-button{background:#38bdf8;color:#07111f;cursor:pointer}
-button:disabled{opacity:.5}
-select{background:#334155;color:white;max-width:100%}
+body{margin:0;padding:18px;background:#0b1120;color:#f8fafc;font:16px Arial,sans-serif}
+h1{color:#38bdf8}
+.card{background:#1e293b;padding:18px;border-radius:16px;margin:15px 0}
+button,select{font-size:16px;padding:13px;border:0;border-radius:10px;margin:5px}
+button{background:#38bdf8;color:#07111f}
+.stop{background:#fb7185}
+select{background:#334155;color:white}
 #status{color:#fbbf24;font-weight:bold}
-.output{white-space:pre-wrap;overflow-wrap:anywhere;background:#334155;padding:12px;border-radius:9px;min-height:45px}
+.output{background:#334155;padding:12px;border-radius:9px;white-space:pre-wrap;overflow-wrap:anywhere}
 small{color:#cbd5e1}
 </style>
 </head>
 <body>
-<h1>SAFOYA AI</h1>
-<p class="subtitle">Bengali & English Voice Assistant — V3</p>
-
-<section class="card">
-<h2>Voice Language</h2>
+<h1>SAFOYA AI V4</h1>
+<p>Continuous Voice Conversation</p>
+<div class="card">
+<h2>Language</h2>
 <select id="language">
 <option value="bn-BD">বাংলা</option>
 <option value="en-US">English</option>
-<option value="auto">Auto Detect (Experimental)</option>
 </select>
-<p><small>Auto mode starts recognition in Bengali. It cannot reliably identify both spoken languages yet.</small></p>
-</section>
-
-<section class="card">
-<h2>Voice Assistant</h2>
-<button id="listen">🎤 Start Listening</button>
-<button id="stop">Stop</button>
-<button id="bnTest">বাংলা Voice Test</button>
-<button id="enTest">English Voice Test</button>
-<p id="status" role="status">Voice Ready</p>
-</section>
-
-<section class="card">
-<h2>Conversation</h2>
-<p><b>You said:</b></p>
+</div>
+<div class="card">
+<h2>Conversation Control</h2>
+<button id="start">🎤 Start Conversation</button>
+<button id="stop" class="stop">■ Stop Conversation</button>
+<p id="status" role="status">Ready</p>
+<p><small>Keep this page open. Android may stop the microphone when the browser is in the background.</small></p>
+</div>
+<div class="card">
+<h2>You Said</h2>
 <p class="output" id="heard">Waiting...</p>
-<p><b>SAFOYA:</b></p>
+<h2>SAFOYA Says</h2>
 <p class="output" id="answer">Waiting...</p>
-<button id="repeat">🔊 Repeat Answer</button>
-</section>
-
-<section class="card">
-<h2>Trading Mode</h2>
-<select id="mode">
-<option value="Manual">Manual</option>
-<option value="Auto Demo">Auto Demo (No Trades)</option>
-</select>
-<p id="modeStatus">Manual Mode Active</p>
-</section>
-
-<section class="card">
-<h2>Market Analysis</h2>
+</div>
+<div class="card">
+<h2>Trading Assistant</h2>
+<p>Mode: Manual / Demo only</p>
 <p>Signal: NO TRADE</p>
-<p>Live market data not connected.</p>
-<button id="analyze">Analyze Market</button>
-</section>
-
-<section class="card">
+<p>Live market data and auto trading are not connected.</p>
+</div>
+<div class="card">
 <h2>Diagnostics</h2>
-<p id="diagnostics" class="output"></p>
-</section>
-
+<p class="output" id="diagnostics"></p>
+</div>
 <script>
 const el=id=>document.getElementById(id);
-const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+const SpeechAPI=window.SpeechRecognition||window.webkitSpeechRecognition;
+let active=false;
 let recognition=null;
-let token=0;
-let lastAnswer="";
-let lastLang="bn-BD";
+let generation=0;
+let retryTimer=null;
+let speechTimer=null;
 let lastError="None";
-
-function setStatus(value){el("status").textContent=value;}
+function status(s){el("status").textContent=s;}
 function diagnostics(){
 el("diagnostics").textContent=
-"Recognition: "+(Recognition?"Supported":"Unsupported")+
-"\nSpeech output: "+(window.speechSynthesis?"Supported":"Unsupported")+
-"\nSecure context: "+(window.isSecureContext?"Yes":"No")+
+"Speech recognition: "+(SpeechAPI?"Supported":"Unavailable")+
+"\nVoice output: "+(window.speechSynthesis?"Supported":"Unavailable")+
+"\nHTTPS: "+(window.isSecureContext?"Yes":"No")+
 "\nLast error: "+lastError;
 }
-function speak(text,lang){
-if(!window.speechSynthesis){setStatus("Speech output unavailable");return;}
-speechSynthesis.cancel();
+function clearTimers(){
+if(retryTimer){clearTimeout(retryTimer);retryTimer=null;}
+if(speechTimer){clearTimeout(speechTimer);speechTimer=null;}
+}
+function stop(){
+active=false;
+generation++;
+clearTimers();
+if(recognition){
+const r=recognition;
+recognition=null;
+r.onresult=null;r.onerror=null;r.onend=null;
+try{r.abort();}catch(e){}
+}
+if(window.speechSynthesis)speechSynthesis.cancel();
+status("Conversation stopped");
+}
+function answerFor(text,lang){
+const q=text.toLowerCase();
+if(lang==="bn-BD"){
+if(/তোমার নাম|তুমি কে/.test(q))return "আমার নাম সাফোয়া এআই।";
+if(/কেমন আছ/.test(q))return "আমি ভালো আছি। তুমি কেমন আছো?";
+if(/হ্যালো|হাই|সালাম/.test(q))return "হ্যালো! আমি তোমার কথা শুনছি।";
+if(/ধন্যবাদ/.test(q))return "তোমাকেও ধন্যবাদ!";
+if(/ট্রেড|মার্কেট|সিগন্যাল/.test(q))return "লাইভ মার্কেট ডেটা সংযুক্ত নেই। তাই এখন কোনো ট্রেডিং সিগন্যাল দিচ্ছি না।";
+return "তুমি বলেছ: "+text+"। আমি তোমার কথা শুনেছি।";
+}
+if(/your name|who are you/.test(q))return "My name is SAFOYA AI.";
+if(/how are you/.test(q))return "I am fine. How are you?";
+if(/hello|hi|hey/.test(q))return "Hello! I am listening.";
+if(/thank you|thanks/.test(q))return "You are welcome!";
+if(/trade|market|signal/.test(q))return "Live market data is not connected. No trading signal is available.";
+return "I heard you say: "+text;
+}
+function scheduleListen(delay=500){
+if(!active)return;
+const g=generation;
+clearTimers();
+retryTimer=setTimeout(()=>{
+retryTimer=null;
+if(active&&g===generation)listen();
+},delay);
+}
+function speakAndContinue(text,lang){
+if(!active)return;
+if(!window.speechSynthesis){
+status("Voice output unavailable");
+scheduleListen(800);
+return;
+}
+status("SAFOYA speaking...");
+const g=generation;
 const u=new SpeechSynthesisUtterance(text);
 u.lang=lang;
 u.rate=0.9;
 const voices=speechSynthesis.getVoices();
 const voice=voices.find(v=>v.lang.toLowerCase()===lang.toLowerCase())||
-voices.find(v=>v.lang.toLowerCase().startsWith(lang.slice(0,2).toLowerCase()));
+voices.find(v=>v.lang.toLowerCase().startsWith(lang.slice(0,2)));
 if(voice)u.voice=voice;
-u.onstart=()=>setStatus("SAFOYA speaking...");
-u.onend=()=>setStatus("Voice Ready");
-u.onerror=e=>{lastError="Speech: "+e.error;setStatus("Voice error: "+e.error);diagnostics();};
+let finished=false;
+function finish(){
+if(finished||g!==generation)return;
+finished=true;
+if(speechTimer){clearTimeout(speechTimer);speechTimer=null;}
+if(active)scheduleListen(650);
+}
+u.onend=finish;
+u.onerror=e=>{lastError="Speech: "+e.error;diagnostics();finish();};
 speechSynthesis.speak(u);
+speechTimer=setTimeout(()=>{
+if(!finished){
+speechSynthesis.cancel();
+finish();
 }
-function reply(text,lang){
-const q=text.toLowerCase();
-let answer;
-if(lang==="bn-BD"){
-if(/তোমার নাম|তুমি কে/.test(q))answer="আমার নাম সাফোয়া এআই।";
-else if(/কেমন আছ/.test(q))answer="আমি ভালো আছি। তুমি কেমন আছো?";
-else if(/হ্যালো|হাই|সালাম/.test(q))answer="হ্যালো! তোমার কথা শুনতে পাচ্ছি।";
-else if(/ট্রেড|মার্কেট|সিগন্যাল/.test(q))answer="লাইভ মার্কেট ডেটা সংযুক্ত নেই। তাই এখন কোনো ট্রেডিং সিগন্যাল দিচ্ছি না।";
-else answer="তুমি বলেছ: "+text+"। আমি তোমার কথা শুনেছি।";
-}else{
-if(/your name|who are you/.test(q))answer="My name is SAFOYA AI.";
-else if(/how are you/.test(q))answer="I am fine. How are you?";
-else if(/hello|hi|hey/.test(q))answer="Hello! I can hear you.";
-else if(/trade|market|signal/.test(q))answer="Live market data is not connected. No trading signal is available.";
-else answer="I heard you say: "+text;
+},Math.max(7000,text.length*180));
 }
-lastAnswer=answer;
-lastLang=lang;
-el("answer").textContent=answer;
-speak(answer,lang);
-}
-function stopListening(cancelVoice=true){
-token++;
-if(recognition){
-const old=recognition;
-recognition=null;
-old.onresult=null;
-old.onerror=null;
-old.onend=null;
-try{old.abort();}catch(e){}
-}
-if(cancelVoice){
-if(window.speechSynthesis)speechSynthesis.cancel();
-setStatus("Stopped");
-}
-}
-function startListening(){
-if(!Recognition){
-setStatus("Speech recognition unsupported. Try Android Chrome.");
-return;
-}
-stopListening(false);
-if(window.speechSynthesis)speechSynthesis.cancel();
-const current=++token;
-const r=new Recognition();
+function listen(){
+if(!active||!SpeechAPI)return;
+const g=generation;
+const lang=el("language").value;
+const r=new SpeechAPI();
 recognition=r;
-const selected=el("language").value;
-r.lang=selected==="auto"?"bn-BD":selected;
+r.lang=lang;
 r.continuous=false;
 r.interimResults=false;
 r.maxAlternatives=1;
-setStatus("Starting microphone...");
-r.onstart=()=>{if(current===token)setStatus("Listening... Speak now.");};
+let gotResult=false;
+let failed=false;
+status("Listening... Speak now");
 r.onresult=e=>{
-if(current!==token)return;
+if(!active||g!==generation)return;
 const text=Array.from(e.results).map(x=>x[0]?.transcript||"").join(" ").trim();
-if(!text){setStatus("No words recognized");return;}
+if(!text)return;
+gotResult=true;
 el("heard").textContent=text;
-setStatus("Preparing response...");
-const lang=selected==="auto"?(/[\u0980-\u09FF]/.test(text)?"bn-BD":"en-US"):selected;
-try{r.stop();}catch(e){}
-reply(text,lang);
+const answer=answerFor(text,lang);
+el("answer").textContent=answer;
+try{r.stop();}catch(err){}
+speakAndContinue(answer,lang);
 };
 r.onerror=e=>{
-if(current!==token)return;
+if(!active||g!==generation)return;
+failed=true;
 lastError=e.error;
-const messages={
-"not-allowed":"Microphone permission denied.",
-"no-speech":"No speech detected. Try again.",
-"network":"Speech recognition network error.",
-"audio-capture":"Microphone unavailable.",
-"language-not-supported":"Selected language is not supported."
-};
-setStatus(messages[e.error]||"Recognition error: "+e.error);
 diagnostics();
+if(e.error==="not-allowed"||e.error==="service-not-allowed"){
+stop();
+status("Microphone permission denied. Allow microphone access.");
+return;
+}
+if(e.error==="audio-capture"){
+stop();
+status("Microphone unavailable. Check permissions.");
+return;
+}
+status("Recognition error: "+e.error);
 };
 r.onend=()=>{
-if(current!==token)return;
-if(el("status").textContent.startsWith("Listening")||
-el("status").textContent.startsWith("Starting"))
-setStatus("Listening ended without a result. Try again.");
+if(recognition===r)recognition=null;
+if(!active||g!==generation||gotResult)return;
+status(failed?"Retrying microphone...":"No speech. Listening again...");
+scheduleListen(failed?1600:600);
 };
 try{r.start();}
-catch(e){lastError=e.message;setStatus("Microphone error: "+e.message);diagnostics();}
+catch(e){
+lastError=e.message;
+diagnostics();
+scheduleListen(1500);
 }
-el("listen").onclick=startListening;
-el("stop").onclick=()=>stopListening();
-el("bnTest").onclick=()=>speak("হ্যালো! আমি সাফোয়া এআই।","bn-BD");
-el("enTest").onclick=()=>speak("Hello! I am SAFOYA AI.","en-US");
-el("repeat").onclick=()=>lastAnswer?speak(lastAnswer,lastLang):setStatus("No answer yet.");
-el("mode").onchange=()=>el("modeStatus").textContent=el("mode").value+" Mode Active";
-el("analyze").onclick=()=>alert("Live market data is not connected. No trade will be placed.");
+}
+function start(){
+if(active)return;
+if(!SpeechAPI){status("Speech recognition unavailable. Try Chrome.");return;}
+if(!window.isSecureContext){status("Open the HTTPS GitHub Pages website.");return;}
+stop();
+active=true;
+generation++;
+lastError="None";
+diagnostics();
+status("Starting conversation...");
+listen();
+}
+el("start").onclick=start;
+el("stop").onclick=stop;
+el("language").onchange=()=>{
+if(active){stop();status("Language changed. Press Start Conversation again.");}
+};
+document.addEventListener("visibilitychange",()=>{
+if(document.hidden&&active){
+stop();
+status("Page went to background. Press Start to resume.");
+}
+});
 diagnostics();
 </script>
 </body>
